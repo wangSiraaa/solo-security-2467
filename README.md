@@ -15,6 +15,10 @@
 | `subtitles.py` | 字幕席：行宽折行、句读断句、RTL 方向隔离、连播单排版 |
 | `demo_data.py` | 合成文案与两台旧机各自的旧版后备目录（全部虚构） |
 | `rehearsal.py` | 端到端排演：编制→审计→两机排演→揭幕→还原→换版→离线复演 |
+| `hall_link.py` | 甲乙两厅共享模拟链路：内容许可档案、厅级接收授权、待送队列、唯一发送口隔离、降档短列重组与播放台账 |
+| `hall_link_demo.py` | 共享链路降档隔离排演：正常投递→收回甲厅附段授权→换权→最后窗口重试→发送/实播对照 |
+| `tests/test_hall_link.py` | 16 项厅链路测试：同名地区稿归属、跨厅拒绝、暂挂重试、邻段不可备用、版次/批准更新闸门 |
+| `known_issues/arrival.py` | 如约到场旧终端在 `BEFORE` 与恰好 `UNVEIL` 两个时刻的兼容收件回归 |
 | `tests/test_festival.py` | 23 项单元测试（安全性质 + 解析 + 排版） |
 
 ## 关键安全性质
@@ -34,9 +38,34 @@
 ## 运行
 
 ```bash
-python3 -m unittest tests.test_festival -v   # 单元测试
-python3 rehearsal.py                          # 端到端排演
+python3 -m unittest tests.test_festival -v   # 文化节目录 23 项单元测试
+python3 -m unittest tests.test_hall_link -v  # 共享厅链路 16 项隔离测试
+python3 -m unittest known_issues.arrival -v  # 准点兼容收件回归 2 项
+python3 -m unittest tests.test_festival tests.test_hall_link known_issues.arrival -v
+python3 rehearsal.py                          # 文化节端到端排演
+python3 hall_link_demo.py                      # 甲乙厅共享链路降档隔离排演
 ```
+
+## 共享链路降档的厅间边界
+
+`hall_link.py` 采用**实际发送时从当前许可重组短列**，而不是排队时固化降档候选：
+
+- 内容端每份材料保留 `licensed_halls`、`allowed_alternatives`、当前版次与版次历史；
+  同名《欢迎口述》的 `ar-AE` / `ar-EG` 稿是不同材料 ID，实际归属分别可查。
+- 链路侧为甲、乙厅分别维护 `ReceivePolicyBook`、`QueueItem` 和
+  `fulfilled_ranges`；授权修订互不影响。
+- 所有包只能经 `SharedAudioLink.send` 出链路；该口在发送前复查目的厅授权、
+  内容许可场馆、材料批准、版次撤回、可听认证和降档码率。厅端 `receive` 再做
+  一次目的厅硬边界。
+- 降档时只从“原始请求 + 该材料声明的替代”中，选择同时通过本厅四项检查的
+  候选；乙厅队列里的邻段、未许可给甲厅的同名地区稿都不会成为甲厅备用。
+- 甲厅原附段授权收回后，原队列项保持原目的厅并暂挂；换发甲厅授权后重试，
+  才会改发当前已认证的甲厅兼容稿。乙厅公共口述在同一次降档中改走其
+  已认证低码率公共版，始终不接收甲厅专用段。
+
+准点收件边界也已补通：`Store.install_branch` 允许旧终端在恰好
+`unveil_at` 时先就位（`now == unveil_at`），随后由
+`activate_at_unveil` 原子激活；只有严格晚于揭幕时刻才拒绝常规就位接入。
 
 ## 排演覆盖的题目要点
 

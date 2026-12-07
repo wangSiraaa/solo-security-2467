@@ -106,8 +106,11 @@ class Store:
                 f"分支模式 v{payload['schema_version']} 超出本机能力 v{supported_schema}")
         if payload["catalog_id"] != package["catalog_id"]:
             raise CatalogError("分支目录来源不一致")
-        if now >= datetime.fromisoformat(payload["unveil_at"]):
-            raise CatalogError("已到/超过揭幕时刻的分支必须走揭幕流程接入")
+        # 恰好到点的旧终端属于“如约到场”：仍可先就位，再由
+        # activate_at_unveil 在同一时刻原子激活；只有严格晚于揭幕时刻
+        # 才要求走事后揭幕接入流程。
+        if now > datetime.fromisoformat(payload["unveil_at"]):
+            raise CatalogError("已超过揭幕时刻的分支必须走揭幕流程接入")
         self.state["branches"][meta["key_id"] + ":" + payload["unveil_at"]] = payload
         self._flush()
 
